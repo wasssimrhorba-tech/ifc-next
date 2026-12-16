@@ -437,8 +437,10 @@ Values and conventions:
   that names a deleted element loses it. A relationship whose list becomes empty, or
   whose single reference was deleted, is deleted too, and so is a property set that
   nothing uses any more, with its properties. The element's `IfcProductDefinitionShape`
-  and `IfcLocalPlacement` go when nothing else uses them; other geometry entities stay,
-  unreferenced. Only objects can be deleted: elements, spatial elements, types and
+  and `IfcLocalPlacement` go when nothing else uses them. Deletion also removes private
+  shape representations, supported geometry such as extruded solids, and their style
+  bindings. Geometry referenced by another object or representation map stays.
+  Only objects can be deleted: elements, spatial elements, types and
   other `IfcObject`s (grids, groups, ...). The project, relationships and other
   entities (owner histories, property sets, geometry, materials, ...) are refused
   (`bad_request`), and so is a delete that would leave a reference from an entity

@@ -705,11 +705,14 @@ fn huge_content_length_does_not_kill_the_server() {
 fn request_heads_are_bounded() {
     let s = start(&["--token", STRONG]);
     let a = &s.addr;
-    // one 16 MiB header line: refused after 8 KiB
-    let mut big = format!("GET /v1/models HTTP/1.1\r\nHost: {a}\r\nX-Big: ").into_bytes();
-    big.resize(big.len() + (16 << 20), b'a');
-    let reply = raw(a, &big).expect("closed");
-    assert_eq!(status_of(&reply), 431, "{reply}");
+    // Check both sides of the exact wire limit, including the field name
+    // and CRLF. The unmodified 16 MiB stream is tested directly in httpd.
+    for (size, expected) in [(8192, 200), (8193, 431)] {
+        let value = "a".repeat(size - "X-Big: \r\n".len());
+        let req = format!("GET /health HTTP/1.1\r\nHost: {a}\r\nConnection: close\r\nX-Big: {value}\r\n\r\n");
+        let reply = raw(a, req.as_bytes()).expect("header boundary connection did not close");
+        assert_eq!(status_of(&reply), expected, "{size} byte header: {reply}");
+    }
     let long_url = format!("GET /{} HTTP/1.1\r\nHost: {a}\r\n\r\n", "a".repeat(9000));
     assert_eq!(status_of(&raw(a, long_url.as_bytes()).expect("closed")), 431);
     // 101 headers
@@ -720,7 +723,9 @@ fn request_heads_are_bounded() {
     assert_eq!(status_of(&raw(a, ok.as_bytes()).expect("closed")), 200);
     // malformed heads and framing that could smuggle a request
     for bad in [
-        "GET /health HTTP/1.1\r\n folded: x\r\n\r\n".to_string(),
+        // A field name containing a space survives loopback unchanged.
+        // The folded-line fixture is covered by the direct 400 reply test.
+        "GET /health HTTP/1.1\r\nBad Name: x\r\n\r\n".to_string(),
         format!("POST /health HTTP/1.1\r\nHost: {a}\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n"),
         format!("POST /health HTTP/1.1\r\nHost: {a}\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\n"),
         format!("POST /health HTTP/1.1\r\nHost: {a}\r\nContent-Length: -5\r\n\r\n"),

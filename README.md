@@ -1,3 +1,9 @@
+> **Community fork · IFC MCP for Windows x64**
+>
+> [Download 0.3.0+local.2](https://github.com/wasssimrhorba-tech/ifc-next/releases/tag/ifcnext-0.3.0-local.2) · [Setup, changes and source build](FORK.md)
+>
+> This build adds native duct support, removes unused shapes after edits, and improves HTTP tests on Windows. The original installation links and CI badges below refer to [chuongmep/ifc-next](https://github.com/chuongmep/ifc-next).
+
 <div align="center">
 
 <img src="docs/assets/logo.svg" alt="ifcnext logo" width="112">

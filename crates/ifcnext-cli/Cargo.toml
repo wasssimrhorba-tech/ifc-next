@@ -1,7 +1,7 @@
 [package]
 name = "ifcnext-cli"
 description = "Native command line for ifcnext (info, validate, query, tree, props, convert, write) with an HTTP API and an MCP server"
-version.workspace = true
+version = "0.3.0+local.2"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

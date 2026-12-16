@@ -357,6 +357,33 @@ mod tests {
     use crate::*;
 
     #[test]
+    fn duct_occurrence_and_type_follow_the_schema() {
+        for schema in [Schema::Ifc4, Schema::Ifc2x3] {
+            let s = write(schema, |w| {
+                let t = w.add_type(&TypeDef {
+                    class: "IfcDuctSegmentType".into(),
+                    predefined_type: Some("RIGIDSEGMENT".into()),
+                    ..Default::default()
+                }).unwrap();
+                w.add_element(&ElementDef {
+                    class: "IfcDuctSegment".into(),
+                    type_id: Some(t),
+                    tag: Some("SA-01".into()),
+                    predefined_type: Some("RIGIDSEGMENT".into()),
+                    ..Default::default()
+                }).unwrap();
+            });
+            assert!(!s.contains("IFCBUILDINGELEMENTPROXY"));
+            assert!(s.contains("=IFCDUCTSEGMENTTYPE("));
+            if schema == Schema::Ifc4 {
+                assert!(s.contains("=IFCDUCTSEGMENT(") && s.contains(",'SA-01',.RIGIDSEGMENT.);"));
+            } else {
+                assert!(s.contains("=IFCFLOWSEGMENT(") && s.contains(",'SA-01');"));
+            }
+        }
+    }
+
+    #[test]
     fn element_with_everything_ifc4() {
         let s = write(Schema::Ifc4, |w| {
             let l = w.add_storey(&StoreyDef { name: "L1".into(), elevation: 3.0, ..Default::default() }).unwrap();

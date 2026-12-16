@@ -184,6 +184,52 @@ fn numbers_are_quoted_for_text_and_refused_for_enums() {
 }
 
 #[test]
+fn deleting_the_last_product_removes_its_unused_shape() {
+    let mut ed = base();
+    ed.delete(&[36]).unwrap();
+    let m = Model::from_bytes(ed.to_bytes().unwrap()).unwrap();
+    assert!(dangling(&m).is_empty());
+    for id in [32, 33, 34, 35, 36] {
+        assert!(!m.contains(id), "stale geometry or product #{id}");
+    }
+    assert!(m.contains(21), "the shared model context must stay");
+}
+
+#[test]
+fn deleting_one_product_keeps_shared_shape_data() {
+    for extra in [
+        "#56=IFCPRODUCTDEFINITIONSHAPE($,$,(#34));",
+        "#56=IFCREPRESENTATIONMAP(#16,#34);",
+        "#56=IFCSHAPEASPECT((#34),$,$,.T.,$);",
+    ] {
+        let src = BASE.replace("ENDSEC;\nEND-ISO", &format!("{extra}\nENDSEC;\nEND-ISO"));
+        let mut ed = Editor::from_bytes(tmp("shared.ifc"), src.into_bytes()).unwrap();
+        ed.delete(&[36]).unwrap();
+        let m = Model::from_bytes(ed.to_bytes().unwrap()).unwrap();
+        assert!(m.contains(56) && m.contains(34) && m.contains(32));
+        assert!(!m.contains(35));
+        assert!(dangling(&m).is_empty(), "{extra}");
+    }
+}
+
+#[test]
+fn deleting_a_shape_keeps_shared_solid_and_its_style() {
+    let extra = "#56=IFCSHAPEREPRESENTATION(#21,'Body','SweptSolid',(#32));
+#57=IFCREPRESENTATIONMAP(#16,#56);
+#58=IFCSTYLEDITEM(#32,(#59),$);
+#59=IFCSURFACESTYLE($,.BOTH.,(#60));
+#60=IFCSURFACESTYLESHADING(#61);
+#61=IFCCOLOURRGB($,0.,1.,0.);";
+    let src = BASE.replace("ENDSEC;\nEND-ISO", &format!("{extra}\nENDSEC;\nEND-ISO"));
+    let mut ed = Editor::from_bytes(tmp("shared-solid.ifc"), src.into_bytes()).unwrap();
+    ed.delete(&[36]).unwrap();
+    let m = Model::from_bytes(ed.to_bytes().unwrap()).unwrap();
+    assert!(m.contains(56) && m.contains(32) && m.contains(58));
+    assert!(!m.contains(34) && !m.contains(35));
+    assert!(dangling(&m).is_empty());
+}
+
+#[test]
 fn only_objects_can_be_deleted() {
     let mut ed = base();
     for id in [5u64, 35, 12, 37, 38, 49] {

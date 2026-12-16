@@ -8,6 +8,21 @@ when the minor version goes up, and each one is listed here.
 
 ## [Unreleased]
 
+## [0.3.0+local.2] - 2026-12-16
+
+### Fixed
+
+- Exercise malformed and oversized headers with exact input bytes through
+  the server's request reader and error writer. Check the 8 KiB header
+  boundary on a live HTTP connection. Request limits are unchanged.
+
+### Included from 0.3.0+local.1
+
+- Write IfcDuctSegment and IfcDuctSegmentType natively for IFC4. Use the IFC2X3
+  IfcFlowSegment occurrence and IfcDuctSegmentType for the older schema.
+- Remove unused shape representations and private swept geometry on deletion
+  or replacement. Preserve shared shapes, mapped geometry and style bindings.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added

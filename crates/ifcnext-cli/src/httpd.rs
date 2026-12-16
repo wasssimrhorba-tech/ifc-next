@@ -364,7 +364,7 @@ const TOO_LONG: HeadError = HeadError(Some((431, "request header line too long")
 
 /// One line without its CRLF (a bare LF also ends it), at most `max` bytes;
 /// `Ok(None)` at a clean end of the stream before any byte.
-fn read_line(r: &mut Reader, max: usize, deadline: Option<Instant>) -> Result<Option<Vec<u8>>, HeadError> {
+fn read_line(r: &mut impl BufRead, max: usize, deadline: Option<Instant>) -> Result<Option<Vec<u8>>, HeadError> {
     let mut line = Vec::new();
     loop {
         if deadline.is_some_and(|d| Instant::now() > d) {
@@ -416,7 +416,7 @@ const BAD: HeadError = HeadError(Some((400, "malformed request")));
 
 /// The request line and headers; `Ok(None)` when the client closed (or went
 /// idle) before starting a request.
-fn read_head(r: &mut Reader) -> Result<Option<Head>, HeadError> {
+fn read_head(r: &mut impl BufRead) -> Result<Option<Head>, HeadError> {
     // the first byte starts the clock; waiting for it is the idle timeout
     match r.fill_buf() {
         Ok([]) | Err(_) => return Ok(None),
@@ -509,7 +509,7 @@ fn framing_of(head: &Head) -> Result<(Framing, Option<u64>, bool, bool), HeadErr
 }
 
 /// A short reply sent when a request is refused before the handler sees it.
-fn write_error(w: &mut Writer, status: u16, message: &str) {
+fn write_error(w: &mut impl Write, status: u16, message: &str) {
     let body = format!("{{\"error\":{{\"code\":\"{}\",\"message\":\"{}\"}}}}", code_of(status), message);
     let _ = write!(w, "HTTP/1.1 {status} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", reason(status), body.len());
     let _ = w.flush();
@@ -553,6 +553,19 @@ fn reason(status: u16) -> &'static str {
     }
 }
 
+/// Return the next head, or end the connection after any error reply.
+/// Accept buffered streams so tests can supply the exact bytes a peer sent.
+fn next_head(r: &mut impl BufRead, w: &mut impl Write) -> Option<Head> {
+    match read_head(r) {
+        Ok(head) => head,
+        Err(HeadError(None)) => None,
+        Err(HeadError(Some((status, message)))) => {
+            write_error(w, status, message);
+            None
+        }
+    }
+}
+
 /// Serve the requests of one connection, one after the other.
 fn connection(stream: TcpStream, handler: &(dyn Fn(Request<'_>) + Sync)) {
     let _ = stream.set_nodelay(true);
@@ -561,15 +574,7 @@ fn connection(stream: TcpStream, handler: &(dyn Fn(Request<'_>) + Sync)) {
     let Ok(out) = stream.try_clone() else { return };
     let mut r = BufReader::with_capacity(IO_BUFFER, stream);
     let mut w = BufWriter::with_capacity(IO_BUFFER, out);
-    loop {
-        let head = match read_head(&mut r) {
-            Ok(Some(h)) => h,
-            Ok(None) | Err(HeadError(None)) => break,
-            Err(HeadError(Some((status, message)))) => {
-                write_error(&mut w, status, message);
-                break;
-            }
-        };
+    while let Some(head) = next_head(&mut r, &mut w) {
         let (framing, body_length, expect_continue, close) = match framing_of(&head) {
             Ok(f) => f,
             Err(HeadError(Some((status, message)))) => {
@@ -741,7 +746,9 @@ mod tests {
     }
 
     fn head(input: &str) -> Result<Option<Head>, Option<u16>> {
-        let (mut r, _c) = pair(input.as_bytes());
+        // TCP loopback can normalize malformed fields before the parser sees
+        // them. Use a small buffer to exercise split lines and CRLF too.
+        let mut r = BufReader::with_capacity(7, input.as_bytes());
         read_head(&mut r).map_err(|e| e.0.map(|x| x.0))
     }
 
@@ -761,6 +768,33 @@ mod tests {
         assert_eq!(head(&many).err(), Some(Some(431)));
         let ok = format!("GET / HTTP/1.1\r\n{}\r\n", "X: y\r\n".repeat(MAX_HEADERS));
         assert!(head(&ok).unwrap().is_some());
+    }
+
+    #[test]
+    fn folded_header_closes_with_bad_request() {
+        let mut input = &b"GET /health HTTP/1.1\r\n folded: x\r\n\r\n"[..];
+        let mut reply = Vec::new();
+        assert!(next_head(&mut input, &mut reply).is_none());
+        let response = String::from_utf8(reply).unwrap();
+        assert!(response.starts_with("HTTP/1.1 400 Bad Request\r\n"), "{response}");
+        assert!(response.contains("\r\nConnection: close\r\n"));
+    }
+
+    #[test]
+    fn oversized_header_rejected_without_reading_the_entire_line() {
+        // Supply the full 16 MiB unterminated header as a stream. An early
+        // rejection must not depend on socket buffering, EOF or a timeout.
+        let prefix = b"GET /v1/models HTTP/1.1\r\nHost: localhost\r\n";
+        let mut input = prefix.to_vec();
+        input.extend_from_slice(b"X-Big: ");
+        input.resize(input.len() + (16 << 20), b'a');
+        let mut r = BufReader::with_capacity(IO_BUFFER, io::Cursor::new(input));
+        let mut reply = Vec::new();
+        assert!(next_head(&mut r, &mut reply).is_none());
+        let response = String::from_utf8(reply).unwrap();
+        assert!(response.starts_with("HTTP/1.1 431 Request Header Fields Too Large\r\n"), "{response}");
+        assert!(response.contains("\r\nConnection: close\r\n"));
+        assert!(r.get_ref().position() <= (prefix.len() + MAX_LINE + IO_BUFFER) as u64);
     }
 
     #[test]

@@ -100,6 +100,7 @@ const TABLE: &[(&str, Def, Def)] = &[
                  Def { entity: "IFCWINDOW", slots: &[Height, Width], ty: Some(("IFCWINDOWSTYLE", &[Lit(".NOTDEFINED."), Lit(".NOTDEFINED."), Lit(".F."), Lit(".F.")])) }),
     ("IFCFURNITURE", Def { entity: "IFCFURNITURE", slots: PT, ty: Some(("IFCFURNITURETYPE", &[ElemType, Lit(".NOTDEFINED."), Pt])) }, Def { entity: "IFCFURNISHINGELEMENT", slots: NONE, ty: Some(("IFCFURNITURETYPE", &[ElemType, Lit(".NOTDEFINED.")])) }),
     ("IFCFURNISHINGELEMENT", Def { entity: "IFCFURNISHINGELEMENT", slots: NONE, ty: Some(("IFCFURNISHINGELEMENTTYPE", TY)) }, Def { entity: "IFCFURNISHINGELEMENT", slots: NONE, ty: Some(("IFCFURNISHINGELEMENTTYPE", TY)) }),
+    ("IFCDUCTSEGMENT", Def { entity: "IFCDUCTSEGMENT", slots: PT, ty: Some(("IFCDUCTSEGMENTTYPE", TY_PT)) }, Def { entity: "IFCFLOWSEGMENT", slots: NONE, ty: Some(("IFCDUCTSEGMENTTYPE", TY_PT)) }),
     ("IFCFLOWTERMINAL", Def { entity: "IFCFLOWTERMINAL", slots: NONE, ty: None }, Def { entity: "IFCFLOWTERMINAL", slots: NONE, ty: None }),
     ("IFCSANITARYTERMINAL", Def { entity: "IFCSANITARYTERMINAL", slots: PT, ty: Some(("IFCSANITARYTERMINALTYPE", TY_PT)) }, Def { entity: "IFCFLOWTERMINAL", slots: NONE, ty: Some(("IFCSANITARYTERMINALTYPE", TY_PT)) }),
     ("IFCLIGHTFIXTURE", Def { entity: "IFCLIGHTFIXTURE", slots: PT, ty: Some(("IFCLIGHTFIXTURETYPE", TY_PT)) }, Def { entity: "IFCFLOWTERMINAL", slots: NONE, ty: Some(("IFCLIGHTFIXTURETYPE", TY_PT)) }),

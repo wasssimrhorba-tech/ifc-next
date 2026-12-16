@@ -411,8 +411,8 @@ impl Editor {
     /// whose contents stay). References in relationships (`IfcRel*`) are
     /// removed; a relationship whose list becomes empty, or whose single
     /// reference was deleted, is deleted too, and so are property sets no
-    /// relationship uses any more. Geometry entities stay in the file,
-    /// unreferenced.
+    /// relationship uses any more. Remove the deleted product's private
+    /// shape representations and swept geometry, preserving shared data.
     pub fn delete(&mut self, ids: &[u64]) -> Result<Deleted> {
         self.atomic(false, |ed| ed.delete_(ids))
     }
@@ -561,10 +561,88 @@ impl Editor {
         for &e in &elements {
             self.remove(e);
         }
-        for s in shapes.into_iter().filter(|s| !shapes_kept.contains(s)).chain(places.into_iter().filter(|p| !places_kept.contains(p))) {
+        let mut roots = Vec::new();
+        for &s in shapes.difference(&shapes_kept) {
+            if let Some((_, args)) = self.raw(s) {
+                // IfcProductDefinitionShape only references its representations.
+                raw::refs(args, |r| roots.push(r));
+            }
             self.remove(s);
         }
+        for &p in places.difference(&places_kept) {
+            self.remove(p);
+        }
+        self.remove_private_geometry(roots);
         elements
+    }
+
+    /// A shape model must still have an owner (IfcShapeModel.WR11). Only
+    /// consider the removed shapes' own branches, never project contexts,
+    /// representation maps, arbitrary products or pre-existing orphans.
+    fn remove_private_geometry(&mut self, mut todo: Vec<u64>) {
+        let mut candidates = HashSet::new();
+        while let Some(id) = todo.pop() {
+            let Some((ty, args)) = self.raw(id) else { continue };
+            let local = matches!(ty,
+                "IFCSHAPEREPRESENTATION" | "IFCTOPOLOGYREPRESENTATION" |
+                "IFCEXTRUDEDAREASOLID" | "IFCRECTANGLEPROFILEDEF" | "IFCCIRCLEPROFILEDEF" |
+                "IFCARBITRARYCLOSEDPROFILEDEF" | "IFCARBITRARYPROFILEDEFWITHVOIDS" |
+                "IFCAXIS2PLACEMENT2D" | "IFCAXIS2PLACEMENT3D" | "IFCCARTESIANPOINT" |
+                "IFCDIRECTION" | "IFCPOLYLINE" | "IFCTRIANGULATEDFACESET" | "IFCCARTESIANPOINTLIST3D"
+            );
+            if local && candidates.insert(id) {
+                raw::refs(args, |r| todo.push(r));
+            }
+        }
+        if candidates.is_empty() {
+            return;
+        }
+        // The style binding points to the solid, not the other way round.
+        // Keep the binding when its item survives. The style itself may be
+        // shared by the material or by an unrelated product.
+        let mut styled = std::collections::HashMap::<u64, Vec<u64>>::new();
+        for id in self.ids_of("IFCSTYLEDITEM") {
+            if let Some(item) = self.args(id).ok().and_then(|a| a.first().and_then(Value::as_ref)) {
+                if candidates.contains(&item) {
+                    styled.entry(item).or_default().push(id);
+                    candidates.insert(id);
+                }
+            }
+        }
+        // Look for outside users in the live overlay, including new objects.
+        // The editor's fast object-reference index skips shape definitions
+        // and solids, so it cannot establish ownership here.
+        let mut scan = |args: &[u8]| {
+            raw::refs(args, |r| {
+                if candidates.contains(&r) {
+                    todo.push(r);
+                }
+            });
+        };
+        for e in self.model.iter() {
+            if !self.deleted.contains(&e.id()) && !self.over.contains_key(&e.id()) && !candidates.contains(&e.id()) {
+                scan(e.raw_args());
+            }
+        }
+        for (&id, stmt) in &self.over {
+            if !candidates.contains(&id) {
+                scan(stmt.args.as_bytes());
+            }
+        }
+        // Protect each surviving reference and everything reachable from it.
+        while let Some(id) = todo.pop() {
+            if candidates.remove(&id) {
+                if let Some((_, args)) = self.raw(id) {
+                    raw::refs(args, |r| todo.push(r));
+                }
+                if let Some(styles) = styled.get(&id) {
+                    todo.extend(styles);
+                }
+            }
+        }
+        for id in candidates {
+            self.remove(id);
+        }
     }
 
     /// The entities of type `ty` that argument `at` of `ids` refers to.
