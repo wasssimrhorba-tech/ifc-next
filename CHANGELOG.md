@@ -8,6 +8,11 @@ when the minor version goes up, and each one is listed here.
 
 ## [Unreleased]
 
+### Added
+
+- Windows x64 builds on GitHub Actions with workspace tests, Clippy, license checks,
+  and a packaged MCP test covering all nine tools. Matching fork tags prepare draft releases.
+
 ## [0.3.0+local.2] - 2026-12-16
 
 ### Fixed

@@ -5,6 +5,7 @@ name: pr-template
 
 on:
   pull_request:
+    branches-ignore: [ifc-mcp]
     types: [opened, edited, reopened, synchronize, ready_for_review]
 
 permissions:
