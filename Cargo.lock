@@ -422,7 +422,7 @@ dependencies = [
 
 [[package]]
 name = "ifcnext-cli"
-version = "0.3.0+local.2"
+version = "0.3.0+local.3"
 dependencies = [
  "clap",
  "flate2",

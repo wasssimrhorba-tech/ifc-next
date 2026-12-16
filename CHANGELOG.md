@@ -8,6 +8,8 @@ when the minor version goes up, and each one is listed here.
 
 ## [Unreleased]
 
+## [0.3.0+local.3] - 2026-12-16
+
 ### Added
 
 - Windows x64 builds on GitHub Actions with workspace tests, Clippy, license checks,
